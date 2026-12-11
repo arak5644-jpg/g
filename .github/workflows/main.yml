@@ -29,12 +29,11 @@ jobs:
           gradle-version: '8.12'
 
       - name: Build JAR
-        working-directory: AlphaDlc-main
         run: gradle build --no-daemon --stacktrace
 
       - name: Upload JAR
         uses: actions/upload-artifact@v4
         with:
           name: CrystalAura-JAR
-          path: AlphaDlc-main/build/libs/*.jar
+          path: build/libs/*.jar
           if-no-files-found: error
