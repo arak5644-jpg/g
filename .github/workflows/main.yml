@@ -30,16 +30,16 @@ jobs:
 
       - name: Extract Source
         run: |
-          unzip -q AlphaDlc-CrystalAura-updated.zip -d source
-          find source -name settings.gradle
+          unzip -q AlphaDlc-CrystalAura-AutoObsidian.zip -d source
+          ls -la source
 
       - name: Build JAR
         run: |
-          gradle -p source/AlphaDlc-main build --no-daemon --stacktrace
+          gradle -p source build --no-daemon --stacktrace
 
       - name: Upload JAR
         uses: actions/upload-artifact@v4
         with:
           name: CrystalAura-JAR
-          path: source/AlphaDlc-main/build/libs/*.jar
+          path: source/build/libs/*.jar
           if-no-files-found: error
