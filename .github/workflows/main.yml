@@ -5,46 +5,36 @@ on:
   workflow_dispatch:
   push:
     branches: [ main ]
-    paths:
-      - "src/**"
-      - "libs/**"
-      - "build.gradle"
-      - "settings.gradle"
-      - "gradle.properties"
-      - ".github/workflows/build.yml"
 
 permissions:
   contents: read
 
-concurrency:
-  group: build-jar
-  cancel-in-progress: true
-
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
-      - name: Checkout source
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up Java 21
+      - name: Setup Java 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "21"
+          java-version: '21'
 
-      - name: Set up Gradle 8.12
+      - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.12"
+          gradle-version: '8.12'
 
       - name: Build JAR
-        run: gradle build --no-daemon --stacktrace --console=plain
+        working-directory: AlphaDlc-main
+        run: gradle build --no-daemon --stacktrace
 
       - name: Upload JAR
         uses: actions/upload-artifact@v4
         with:
-          name: miranware-1.0.0
-          path: build/libs/*.jar
+          name: CrystalAura-JAR
+          path: AlphaDlc-main/build/libs/*.jar
           if-no-files-found: error
-          retention-days: 14
