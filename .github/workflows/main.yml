@@ -22,43 +22,43 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+          cache: gradle
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.12'
 
-      - name: Extract Prediction Source
+      - name: Extract Full Source
         shell: bash
         run: |
           set -euo pipefail
 
-          ZIP="VOID-OP-Elytra-Trigger-Prediction.zip"
-          ROOT="."
+          ZIP="VOID-OP-Full-Source.zip"
 
-          if [ -f "$ZIP" ]; then
-            echo "Extracting: $ZIP"
-            mkdir -p source
-            unzip -q -o "$ZIP" -d source
-            ROOT="source"
-          else
-            echo "::error::Prediction ZIP not found"
+          if [ ! -f "$ZIP" ]; then
+            echo "::error::Full source ZIP not found: $ZIP"
             ls -la
             exit 1
           fi
 
-          GRADLE_FILE=$(find "$ROOT" -type f \
+          mkdir -p source
+          unzip -q -o "$ZIP" -d source
+
+          GRADLE_FILE=$(find source -type f \
             \( -name "build.gradle" -o -name "build.gradle.kts" \) \
-            -not -path '*/__MACOSX/*' | head -n 1)
+            -not -path '*/__MACOSX/*' \
+            | head -n 1)
 
           if [ -z "$GRADLE_FILE" ]; then
             echo "::error::Gradle build file not found"
-            find "$ROOT" -maxdepth 5 -type f | head -n 100
+            find source -maxdepth 5 -type f | head -n 100
             exit 1
           fi
 
           PROJECT_DIR=$(dirname "$GRADLE_FILE")
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
           echo "Found project: $PROJECT_DIR"
 
       - name: Build JAR
@@ -66,27 +66,28 @@ jobs:
         run: |
           set -euo pipefail
 
-          if [ -f "$PROJECT_DIR/gradlew" ]; then
-            chmod +x "$PROJECT_DIR/gradlew"
-            cd "$PROJECT_DIR"
+          cd "$PROJECT_DIR"
+
+          if [ -f gradlew ]; then
+            chmod +x gradlew
             ./gradlew clean build --no-daemon --stacktrace
           else
-            gradle -p "$PROJECT_DIR" clean build \
-              --no-daemon --stacktrace
+            gradle clean build --no-daemon --stacktrace
           fi
 
       - name: Show Build Errors
         if: failure()
+        shell: bash
         run: |
           echo "### Build diagnostics" >> "$GITHUB_STEP_SUMMARY"
-          find source -name "*.gradle" -o -name "*.gradle.kts" \
-            2>/dev/null | head -n 30 \
-            >> "$GITHUB_STEP_SUMMARY" || true
+          find source -type f \
+            \( -name "*.gradle" -o -name "*.gradle.kts" \) \
+            | head -n 30 >> "$GITHUB_STEP_SUMMARY" || true
 
       - name: Upload JAR
         uses: actions/upload-artifact@v4
         with:
-          name: VOID-OP-PREDICTION-JAR
+          name: VOID-OP-FULL-JAR
           path: |
             ${{ env.PROJECT_DIR }}/build/libs/*.jar
             !${{ env.PROJECT_DIR }}/build/libs/*-sources.jar
