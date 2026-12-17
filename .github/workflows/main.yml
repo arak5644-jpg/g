@@ -22,12 +22,6 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-          cache: gradle
-
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.12'
 
       - name: Extract Updated Source
         shell: bash
@@ -38,38 +32,45 @@ jobs:
           ROOT="."
 
           if [ -f "$ZIP" ]; then
-            echo "Using updated source: $ZIP"
+            echo "Extracting updated source..."
             mkdir -p source
             unzip -q -o "$ZIP" -d source
             ROOT="source"
           else
-            echo "Updated ZIP not found. Checking repository."
+            echo "ZIP not found, checking repository..."
           fi
 
-          GRADLE_FILE=$(find "$ROOT" \
-            -type f -name "build.gradle" \
-            -not -path '*/__MACOSX/*' \
-            | head -n 1)
+          GRADLE_FILE=$(find "$ROOT" -type f \
+            \( -name "build.gradle" -o -name "build.gradle.kts" \) \
+            -not -path '*/__MACOSX/*' | head -n 1)
 
           if [ -z "$GRADLE_FILE" ]; then
-            echo "::error::build.gradle not found"
+            echo "::error::Gradle build file not found"
             find "$ROOT" -maxdepth 4 -type f | head -n 100
             exit 1
           fi
 
           PROJECT_DIR=$(dirname "$GRADLE_FILE")
-          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
-          echo "Project directory: $PROJECT_DIR"
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Project: $PROJECT_DIR"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.12'
 
       - name: Build JAR
         shell: bash
         run: |
           set -o pipefail
-          gradle -p "$PROJECT_DIR" clean build \
-            --no-daemon \
-            --stacktrace \
-            2>&1 | tee build.log
+
+          if [ -f "$PROJECT_DIR/gradlew" ]; then
+            chmod +x "$PROJECT_DIR/gradlew"
+            "$PROJECT_DIR/gradlew" -p "$PROJECT_DIR" clean build --no-daemon --stacktrace 2>&1 | tee build.log
+          else
+            gradle -p "$PROJECT_DIR" clean build --no-daemon --stacktrace 2>&1 | tee build.log
+          fi
 
       - name: Show Build Errors
         if: failure()
