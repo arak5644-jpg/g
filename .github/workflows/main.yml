@@ -22,7 +22,6 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-          cache: gradle
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -37,7 +36,7 @@ jobs:
           ZIP="VOID-OP-Full-Source.zip"
 
           if [ ! -f "$ZIP" ]; then
-            echo "::error::Full source ZIP not found: $ZIP"
+            echo "::error::Source ZIP not found: $ZIP"
             ls -la
             exit 1
           fi
@@ -45,21 +44,32 @@ jobs:
           mkdir -p source
           unzip -q -o "$ZIP" -d source
 
-          GRADLE_FILE=$(find source -type f \
-            \( -name "build.gradle" -o -name "build.gradle.kts" \) \
-            -not -path '*/__MACOSX/*' \
-            | head -n 1)
+          echo "Searching for Gradle project..."
 
-          if [ -z "$GRADLE_FILE" ]; then
-            echo "::error::Gradle build file not found"
-            find source -maxdepth 5 -type f | head -n 100
-            exit 1
+          SETTINGS=$(find source -type f \
+            \( -name "settings.gradle" -o -name "settings.gradle.kts" \) \
+            -not -path '*/__MACOSX/*' | head -n 1)
+
+          if [ -n "$SETTINGS" ]; then
+            PROJECT_DIR=$(dirname "$SETTINGS")
+          else
+            GRADLE_FILE=$(find source -type f \
+              \( -name "build.gradle" -o -name "build.gradle.kts" \) \
+              -not -path '*/__MACOSX/*' | head -n 1)
+
+            if [ -z "$GRADLE_FILE" ]; then
+              echo "::error::No Gradle project found in ZIP"
+              find source -maxdepth 5 -type f | head -n 100
+              exit 1
+            fi
+
+            PROJECT_DIR=$(dirname "$GRADLE_FILE")
           fi
 
-          PROJECT_DIR=$(dirname "$GRADLE_FILE")
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
-          echo "Found project: $PROJECT_DIR"
+          echo "Project found: $PROJECT_DIR"
+          ls -la "$PROJECT_DIR"
 
       - name: Build JAR
         shell: bash
@@ -80,9 +90,12 @@ jobs:
         shell: bash
         run: |
           echo "### Build diagnostics" >> "$GITHUB_STEP_SUMMARY"
-          find source -type f \
-            \( -name "*.gradle" -o -name "*.gradle.kts" \) \
-            | head -n 30 >> "$GITHUB_STEP_SUMMARY" || true
+
+          if [ -d source ]; then
+            find source -type f \
+              \( -name "*.gradle" -o -name "*.gradle.kts" \) \
+              | head -n 50 >> "$GITHUB_STEP_SUMMARY" || true
+          fi
 
       - name: Upload JAR
         uses: actions/upload-artifact@v4
