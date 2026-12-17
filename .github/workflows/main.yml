@@ -30,23 +30,48 @@ jobs:
       - name: Extract Source
         run: |
           shopt -s nullglob
-          ZIPS=(VOID-OP*.zip)
-          if [ ${#ZIPS[@]} -ne 1 ]; then
-            echo "::error::Keep exactly one VOID-OP*.zip in the repository root (found ${#ZIPS[@]})"
-            ls -la
-            exit 1
+          BEST=""
+          BEST_SCORE=-1
+          # Pick the zip with the most sword files (the newest source)
+          for ZIP in *.zip; do
+            LIST=$(unzip -Z1 "$ZIP") || continue
+            grep -qE '(^|/)build\.gradle$' <<< "$LIST" || continue
+            SCORE=$(grep -c 'zeno' <<< "$LIST" || true)
+            if [ "$SCORE" -gt "$BEST_SCORE" ]; then
+              BEST="$ZIP"
+              BEST_SCORE=$SCORE
+            fi
+          done
+          if [ -n "$BEST" ]; then
+            echo "Using $BEST"
+            unzip -q "$BEST" -d source
+            ROOT=source
+          else
+            echo "No source zip found, using the repository files"
+            ROOT=.
           fi
-          unzip -q "${ZIPS[0]}" -d source
-          GRADLE_FILE=$(find source -name build.gradle -not -path '*/__MACOSX/*' | head -n 1)
+          GRADLE_FILE=$(find "$ROOT" -name build.gradle -not -path '*/__MACOSX/*' | awk '{ print length, $0 }' | sort -n | head -n 1 | cut -d' ' -f2-)
           if [ -z "$GRADLE_FILE" ]; then
-            echo "::error::build.gradle not found inside ${ZIPS[0]}"
-            find source -maxdepth 3
+            echo "::error::build.gradle not found. Upload the source zip to the repository root."
+            ls -la
             exit 1
           fi
           echo "PROJECT_DIR=$(dirname "$GRADLE_FILE")" >> "$GITHUB_ENV"
 
       - name: Build JAR
-        run: gradle -p "$PROJECT_DIR" build --no-daemon --stacktrace
+        run: |
+          set -o pipefail
+          gradle -p "$PROJECT_DIR" build --no-daemon --stacktrace 2>&1 | tee build.log
+
+      - name: Show errors
+        if: failure()
+        run: |
+          {
+            echo '### Build errors'
+            echo '```'
+            grep -E -A3 'error:|What went wrong' build.log | head -n 80 || echo 'No log'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload JAR
         uses: actions/upload-artifact@v4
