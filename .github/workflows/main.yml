@@ -1,4 +1,5 @@
-name: Build JAR
+
+name: Build VOID OP JAR
 
 on:
   workflow_dispatch:
@@ -21,55 +22,64 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+          cache: gradle
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.12'
 
-      - name: Extract Source
+      - name: Extract Updated Source
+        shell: bash
         run: |
-          shopt -s nullglob
-          BEST=""
-          BEST_SCORE=-1
-          # Pick the zip with the most sword files (the newest source)
-          for ZIP in *.zip; do
-            LIST=$(unzip -Z1 "$ZIP") || continue
-            grep -qE '(^|/)build\.gradle$' <<< "$LIST" || continue
-            SCORE=$(grep -c 'zeno' <<< "$LIST" || true)
-            if [ "$SCORE" -gt "$BEST_SCORE" ]; then
-              BEST="$ZIP"
-              BEST_SCORE=$SCORE
-            fi
-          done
-          if [ -n "$BEST" ]; then
-            echo "Using $BEST"
-            unzip -q "$BEST" -d source
-            ROOT=source
+          set -euo pipefail
+
+          ZIP="VOID-OP-Elytra-Trigger-Updated.zip"
+          ROOT="."
+
+          if [ -f "$ZIP" ]; then
+            echo "Using updated source: $ZIP"
+            mkdir -p source
+            unzip -q -o "$ZIP" -d source
+            ROOT="source"
           else
-            echo "No source zip found, using the repository files"
-            ROOT=.
+            echo "Updated ZIP not found. Checking repository."
           fi
-          GRADLE_FILE=$(find "$ROOT" -name build.gradle -not -path '*/__MACOSX/*' | awk '{ print length, $0 }' | sort -n | head -n 1 | cut -d' ' -f2-)
+
+          GRADLE_FILE=$(find "$ROOT" \
+            -type f -name "build.gradle" \
+            -not -path '*/__MACOSX/*' \
+            | head -n 1)
+
           if [ -z "$GRADLE_FILE" ]; then
-            echo "::error::build.gradle not found. Upload the source zip to the repository root."
-            ls -la
+            echo "::error::build.gradle not found"
+            find "$ROOT" -maxdepth 4 -type f | head -n 100
             exit 1
           fi
-          echo "PROJECT_DIR=$(dirname "$GRADLE_FILE")" >> "$GITHUB_ENV"
+
+          PROJECT_DIR=$(dirname "$GRADLE_FILE")
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
+          echo "Project directory: $PROJECT_DIR"
 
       - name: Build JAR
+        shell: bash
         run: |
           set -o pipefail
-          gradle -p "$PROJECT_DIR" build --no-daemon --stacktrace 2>&1 | tee build.log
+          gradle -p "$PROJECT_DIR" clean build \
+            --no-daemon \
+            --stacktrace \
+            2>&1 | tee build.log
 
-      - name: Show errors
+      - name: Show Build Errors
         if: failure()
         run: |
           {
-            echo '### Build errors'
+            echo "### Build errors"
             echo '```'
-            grep -E -A3 'error:|What went wrong' build.log | head -n 80 || echo 'No log'
+            grep -i -E -A5 \
+              'error:|What went wrong|FAILED|Could not resolve' \
+              build.log | head -n 100 || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -77,5 +87,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: VOID-OP-JAR
-          path: ${{ env.PROJECT_DIR }}/build/libs/*.jar
+          path: |
+            ${{ env.PROJECT_DIR }}/build/libs/*.jar
+            !${{ env.PROJECT_DIR }}/build/libs/*-sources.jar
           if-no-files-found: error
+          retention-days: 7
